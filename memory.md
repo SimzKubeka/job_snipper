@@ -1,68 +1,55 @@
-# Memory - Database Schema
+# Memory — Feature 18 Review + Fix
 
-Last updated: 2026-06-09 21:26 +02:00
+Last updated: 2026-06-18 (session end)
 
 ## What was built
 
-- Completed Phase 1 / 04 Database Schema in InsForge.
-- Created backend tables:
-  - `profiles`
-  - `agent_runs`
-  - `jobs`
-  - `agent_logs`
-- Added RLS policies on all four tables using `auth.uid()` ownership:
-  - `profiles.id = auth.uid()`
-  - `agent_runs.user_id = auth.uid()`
-  - `jobs.user_id = auth.uid()`
-  - `agent_logs.user_id = auth.uid()`
-- Added primary keys, foreign keys, check constraints, defaults, and query indexes for user-scoped reads, job sorting, run history, and logs.
-- Added `profiles_set_updated_at` trigger via `public.set_updated_at()`.
-- Created private InsForge storage bucket: `resumes`.
-- Updated `context/progress-tracker.md`:
-  - Last completed: Phase 1 / 04 Database Schema
-  - Next: Phase 2 / 05 Profile Page - Full UI
-- Updated `context/ui-registry.md` with a no-visible-UI entry for Feature 04.
+All of Phase 5 Dashboard is complete (Features 14–18). The work below summarises what happened since the last memory save (Features 17 and 18 were built in a prior session; this session reviewed and fixed Feature 18):
+
+**Feature 17 — Recent Activity Real Data**
+- `lib/dashboard-jobs.ts` — added `getRecentDashboardActivity()`, merges agent_run completions, job accepts, company research timestamps, and stage-change timestamps into a unified sorted feed.
+- `components/dashboard/RecentActivityCard.tsx` — now renders real data passed from the server component.
+- `migrations/add_dashboard_activity_timestamps.sql` — adds `jobs.application_stage_changed_at` and `jobs.company_researched_at` columns with indexes.
+
+**Feature 18 — Analytics Charts Real Data**
+- `lib/dashboard-jobs.ts` — added `getDashboardChartsData()`: groups accepted jobs by `application_stage` for Pipeline by Stage, and buckets `match_score` into five ranges for Match Score Distribution.
+- `components/dashboard/DashboardCharts.tsx` — new `"use client"` component using Recharts 3.8.1 with tokenized colors and per-chart empty states.
+- `context/library-docs.md` and `context/code-standards.md` updated with Recharts guidance.
+
+**Feature 18 review fix (this session)**
+- `components/dashboard/DashboardCharts.tsx` line 30 — corrected `"60-70%"` bar color from `var(--color-info-medium)` (blue) to `var(--color-warning)` (orange), matching the design system rule that scores 50–69 are orange.
+- `context/architecture.md` — updated dashboard component names in the folder structure from the stale `StatsBar.tsx / RecentActivity.tsx / AnalyticsCharts.tsx` to the actual `DashboardStats.tsx / RecentActivityCard.tsx / DashboardCharts.tsx`.
 
 ## Decisions made
 
-- Feature 04 was implemented directly through InsForge MCP infrastructure tools because it is backend setup, not app logic.
-- Kept constrained text columns with CHECK constraints instead of Postgres enums for fields like status, source, experience level, and job type.
-- Added `profiles.resume_pdf_key` in addition to `resume_pdf_url`, following current InsForge storage docs that say to persist both returned `url` and `key`.
-- The `resumes` bucket is private. Future app logic should upload using user-scoped paths and save both returned storage values.
-- Existing project uses Tailwind v4 despite the pasted InsForge overview mentioning Tailwind 3.4. No styling changed during Feature 04.
+- Chart data is derived from the already-loaded `acceptedJobs` array in the dashboard server component rather than querying PostHog events. The build plan permitted both sources; the DB approach avoids a second async call and keeps the data consistent with the table.
+- Pipeline by Stage and Match Score Distribution are both rendered inside the same `DashboardCharts.tsx` file. `ChartCard` is a private function, not an export — one public export per file rule is met.
+- `getDashboardChartsData()` and `getDashboardStats()` live in `lib/dashboard-jobs.ts` as shared utilities. This was established in Feature 15 and carried forward.
+- Match score bucket boundaries are inclusive-min / max-of-range-minus-one (e.g. 60–69 for "60-70%"). Scores below 50 are intentionally excluded from all buckets.
 
 ## Problems solved
 
-- Confirmed the InsForge backend was empty before implementation: no tables and no storage buckets existed.
-- Created the initial schema cleanly rather than patching around existing drift.
-- Verified all four tables through InsForge schema inspection:
-  - RLS enabled
-  - user-owned policies present
-  - indexes present
-  - foreign keys present
-  - check constraints present
-- Verified backend metadata shows the private `resumes` bucket with zero objects.
+- Design system color violation: "60-70%" match score bucket was using info-medium blue instead of warning orange. Fixed this session.
+- Architecture doc drift: `architecture.md` listed old placeholder component names. Updated to reflect actual files.
+- `npm run lint` and `npm run build` pass (pre-existing `agent/extractor.ts` eslint-disable warning is the only lint noise and is not related to Feature 18).
 
 ## Current state
 
-- Phase 1 Foundation is complete:
-  - 01 Homepage
-  - 02 Auth
-  - 03 PostHog Initialization
-  - 04 Database Schema
-- The InsForge backend contains four empty app tables and one private storage bucket.
-- `context/progress-tracker.md` points to Phase 2 / 05 Profile Page - Full UI as the next feature.
-- No application code was changed during Feature 04.
-- No tests were run for Feature 04 because the work was backend infrastructure plus context-document updates.
-- The working tree already contains many previous uncommitted project changes from earlier features; do not revert them.
+- **Phase 5 Dashboard is fully complete** — Features 14 through 18 are done and reviewed.
+- `/dashboard` renders: profile banner (real), stat cards (real), manual URL input (live), accepted-jobs table (real), Pipeline by Stage chart (real), Match Score Distribution chart (real), Recent Activity feed (real).
+- `/dashboard/jobs/[id]` shows: real job details, company research dossier, application status card, apply actions.
+- All known Feature 18 issues are resolved.
 
 ## Next session starts with
 
-Start Phase 2 / 05 Profile Page - Full UI from `context/build-plan.md`.
-
-Before implementing, read the required context files in AGENTS.md order. Because this is a UI feature, use `/architect` first if requested or if the feature feels complex, then build the profile page with mock data only. No save logic, resume upload logic, PDF generation, or GPT extraction belongs in Feature 05.
+Implement **Feature 19 — Styling of CV and Cover Letter** from `context/build-plan.md`:
+- Audit `@react-pdf/renderer` styles in the resume generation pipeline (`app/api/resume/generate/route.ts`)
+- Fix heading/body overlap — correct line height, margins, and section spacing
+- Ensure consistent vertical rhythm between sections (Personal Info, Summary, Work Experience, Education, Skills)
+- Verify single-page layout still holds after spacing corrections
+- Visual check against generated output before closing
 
 ## Open questions
 
-- Branding/name is still mixed: design assets and some UI labels use `JobPilot`, while project metadata and docs say `Job-Snipper`.
-- InsForge OAuth `allowedRedirectUrls` is still empty in backend metadata; configure callback URLs if local OAuth rejects redirects.
+- Job-specific CV/cover-letter persistence is still not defined (Feature 20 addresses combined CV + cover letter). The dashboard table still shows "Docs pending" until that exists.
+- In-app Browser has been unavailable in every session (`iab` missing). Visual verification has been limited to build/lint and HTTP checks. Feature 19 requires a generated PDF output check — plan for this before closing the feature.

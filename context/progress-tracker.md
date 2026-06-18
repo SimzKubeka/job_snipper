@@ -6,9 +6,9 @@ Update this file after every completed feature. Any AI agent reading this should
 
 ## Current Status
 
-**Phase:** Foundation setup
-**Last completed:** Phase 1 / 04 Database Schema
-**Next:** Phase 2 / 05 Profile Page - Full UI
+**Phase:** Phase 5 - Dashboard
+**Last completed:** Phase 5 / 18 Analytics Charts — Real Data
+**Next:** Phase 6 / 19 Styling of CV and Cover Letter
 
 ---
 
@@ -23,28 +23,29 @@ Update this file after every completed feature. Any AI agent reading this should
 
 ### Phase 2 — Profile Page
 
-- [ ] 05 Profile Page — Full UI
-- [ ] 06 Profile Save Logic
-- [ ] 07 AI Profile Extraction from Resume
-- [ ] 08 Resume PDF Generation from Profile
+- [x] 05 Profile Page — Full UI
+- [x] 06 Profile Save Logic
+- [x] 07 AI Profile Extraction from Resume
+- [x] 08 Resume PDF Generation from Profile
 
 ### Phase 3 — Find Jobs Page
 
-- [ ] 09 Find Jobs Page — Full UI
-- [ ] 10 Adzuna Job Discovery
-- [ ] 11 Filter + Sort + Pagination
+- [x] 09 Find Jobs Page - Full UI
+- [x] 10 Adzuna Job Discovery
+- [x] 11 Filter + Sort + Pagination
 
 ### Phase 4 — Job Details Page
 
-- [ ] 12 Job Details Page — Full UI
-- [ ] 13 Company Research Agent
+- [x] 12 Job Details Page — Full UI
+- [x] 13 Company Research Agent
 
 ### Phase 5 — Dashboard
 
-- [ ] 14 Dashboard Page — Full UI
-- [ ] 15 Stats Bar — Real Data
-- [ ] 16 Recent Activity — Real Data
-- [ ] 17 Analytics Charts — PostHog Data
+- [x] 14 Dashboard Page — Full UI
+- [x] 15 Stats Bar — Real Data
+- [x] 16 Accepted Jobs Table — Real Data
+- [x] 17 Recent Activity — Real Data
+- [x] 18 Analytics Charts — Real Data
 
 ---
 
@@ -115,5 +116,175 @@ Update this file after every completed feature. Any AI agent reading this should
   tables with zero rows and the private `resumes` bucket. Table schema checks
   confirmed RLS is enabled and user-owned policies exist for `profiles`,
   `agent_runs`, `jobs`, and `agent_logs`.
+- Profile page full UI completed on 2026-06-09 as static mock UI only:
+  `app/profile/page.tsx` now composes `ProfileAttentionBanner`,
+  `ResumeSection`, and `ProfileInformationForm`. No save, upload, extraction,
+  generation, or database logic was added. `npm run lint` and `npm run build`
+  pass. In-app Browser visual verification was attempted, but the Browser
+  plugin reported `iab` unavailable in this session.
 
 _Add notes here as the build progresses — workarounds, patterns, anything that differs from the context files._
+
+- Resume PDF generation completed on 2026-06-18: `POST /api/resume/generate` loads the user's profile, calls `google/gemini-2.5-pro` via OpenRouter to produce a professional summary and polished experience bullets, renders a single-page PDF with `@react-pdf/renderer` server-side via `renderToBuffer()`, uploads to `resumes/{userId}/generated-resume.pdf` with upsert, and updates `profiles.resume_pdf_key` + `profiles.resume_pdf_url`. `@react-pdf/renderer` declared in `serverExternalPackages` in `next.config.ts`. The generated key is excluded from the `savedResumes` versioned list and prune operations via a suffix filter in `lib/resume-storage.ts`. The Generate Resume from Profile button is now live in `ResumeSection` using the accent button style matching Feature 07. On success, `router.refresh()` syncs the profile page.
+
+- AI Profile Extraction completed on 2026-06-18: `POST /api/resume/extract` downloads the user's current resume from InsForge Storage, runs `pdf-parse` server-side, calls `google/gemini-2.5-pro` via OpenRouter using the `openai` SDK, and returns structured JSON for 12 extractable profile fields. `ProfileInformationForm` applies the result immediately and shows an undo banner with a field count. All 7 previously uncontrolled text/number inputs converted to controlled state to support programmatic extraction updates. `pdf-parse` declared as `serverExternalPackages` in `next.config.ts` to avoid Next.js App Router import conflicts.
+
+- Profile save logic completed on 2026-06-18: `/profile` verifies the current
+  InsForge user server-side, loads the user's `profiles` row, computes
+  completion state at render time, and pre-fills the form. `actions/profile.ts`
+  saves all profile fields through a Server Action, uploads a selected PDF to
+  `resumes/{user_id}/resume.pdf` in the `resumes` bucket, persists the returned
+  URL/key, sets `is_complete`, revalidates `/profile`, and fires
+  `profile_completed` when a profile first becomes complete. Resume extraction
+  and generated resumes remain future features. `npm run lint` and
+  `npm run build` pass.
+- Profile save refinement on 2026-06-18: the profile form now saves complete
+  sections independently instead of requiring the entire long form to be
+  complete. Incomplete started sections show nearby validation errors and are
+  not written, so blank fields from an unfinished section do not overwrite
+  previously saved profile data.
+- Profile form polish on 2026-06-18: required chip validation now clears as soon
+  as a skill or target job title is added, complete profiles show a compact
+  dismissible banner, dropdown fields are controlled so selected values persist
+  reliably through save, and work experience dates use native date inputs with a
+  lightweight responsibilities editor toolbar.
+- Resume upload view refinement on 2026-06-18: added authenticated
+  `GET /api/resume/view` so saved resumes in the private `resumes` bucket can
+  be viewed inline from the profile page. The profile resume card now shows a
+  View Resume action when `resume_pdf_key` exists.
+- Resume upload autosave refinement on 2026-06-18: selecting a PDF in the
+  profile resume card now immediately uploads through a dedicated Server
+  Action, updates `profiles.resume_pdf_url` and `profiles.resume_pdf_key` to the
+  latest file, revalidates `/profile`, and displays the latest two stored
+  resumes in a list with authenticated view links. Older stored PDFs are pruned
+  from the private `resumes` bucket after each successful upload. Resume
+  extraction and generated resumes remain future features.
+- Find Jobs full UI completed on 2026-06-18 as static mock UI only:
+  `app/find-jobs/page.tsx` now composes `SearchControls`, `JobFilters`,
+  `JobsTable`, and `JobsPagination` with the six rows shown in
+  `context/designs/find-jobs.png`. No Adzuna, DB query, filter behavior, sort
+  behavior, or pagination logic was added. `npm run lint` and `npm run build`
+  pass; lint still reports the pre-existing unused eslint-disable warning in
+  `agent/extractor.ts`. In-app Browser visual verification was attempted, but
+  the Browser plugin reported `iab` unavailable in this session.
+- Adzuna Job Discovery completed on 2026-06-18: `POST /api/agent/find`
+  authenticates the current InsForge user, validates search input, blocks UAE
+  searches with a friendly unsupported-market message, defaults Adzuna searches
+  to South Africa (`za`), creates an `agent_runs` row, calls Adzuna with
+  `category=it-jobs`, scores each result with `google/gemini-2.5-pro` via
+  OpenRouter, saves returned listings to `jobs`, captures `job_search_started`
+  and `job_found`, and completes or fails the run with `agent_logs` entries.
+  `SearchControls` is now a client component with loading, error, and success
+  banner states while the table remains mock data for Feature 11. `npm run
+  lint` passes with the pre-existing `agent/extractor.ts` warning; `npm run
+  build` passes.
+- Filter + Sort + Pagination completed on 2026-06-18: `/find-jobs` is now a
+  dynamic authenticated Server Component that loads saved jobs from InsForge,
+  applies URL-driven company/role search, high/low/all match filtering, match
+  score/newest/oldest sorting, and 20-per-page pagination. The table now renders
+  real saved jobs, an empty state, and the required "Jobs by Adzuna" credit.
+  `npm run lint` passes with the pre-existing `agent/extractor.ts` warning;
+  `npm run build` passes.
+- Find Jobs discovery table enhancement completed on 2026-06-18: `/find-jobs`
+  now starts with an empty table until a search returns a run ID, live searches
+  show an in-table spinner row, Search success navigates to the latest
+  `runId`, and Reset clears back to the empty state without deleting saved
+  jobs. Table rows open a details modal with match reasoning, skills,
+  description, external job link, and an Accept Job action that updates
+  `jobs.status` to `accepted`. The `jobs` table now has a `status` column with
+  default `discovered`, an accepted/discovered check constraint, and a
+  `user_id/status/found_at` index. `npm run lint` passes with the pre-existing
+  `agent/extractor.ts` warning; `npm run build` passes.
+- Phase 3 closeout on 2026-06-18: Feature 11 real-data controls were verified
+  against the build plan. The jobs table now includes the Source column again,
+  using the existing neutral badge treatment, while preserving the Feature 10
+  `runId`-scoped result behavior and empty default table.
+- Feature 12 dashboard bridge started on 2026-06-18: `/dashboard` now loads
+  accepted jobs (`jobs.status = 'accepted'`) for the current user and renders a
+  compact expandable accepted-jobs table. Expanded rows show a UI-only
+  application progress bar with stages `Added -> Research -> Prepare ->
+  Applied`, plus a right-aligned View Job button linking to
+  `/dashboard/jobs/[id]`. The new `/dashboard/jobs/[id]` route renders real
+  accepted job details, match reasoning, skills, structured job content, an
+  empty Company Research card for Feature 13, and external apply actions.
+  `npm run lint` passes with the pre-existing `agent/extractor.ts` warning;
+  `npm run build` passes.
+- Feature 13 Company Research Agent completed on 2026-06-18: `POST
+  /api/agent/research` authenticates the user, loads job + profile from DB,
+  resolves the real company homepage URL by following the Adzuna redirect, opens
+  a Browserbase/Stagehand v3 session, extracts homepage content and up to 3
+  sub-pages (preferring about/engineering/product/blog over careers), then calls
+  `google/gemini-2.5-pro` via OpenRouter to synthesize a nine-field dossier
+  grounded in browser research + job posting + candidate profile. Dossier saved
+  to `jobs.company_research` jsonb. If browser research returns empty, synthesis
+  runs from job and profile alone — never returns empty. `company_researched`
+  PostHog event fired on success. `@browserbasehq/sdk`, `@browserbasehq/stagehand`,
+  and `zod` installed. Application progress bar on the Dashboard made durable:
+  `application_stage text default 'added'` column added to `jobs`; clicking a
+  stage label calls `updateApplicationStage` Server Action with optimistic UI via
+  `useTransition`. Company Research card on `/dashboard/jobs/[id]` now renders
+  all nine dossier fields when research exists, or shows the live Research Company
+  button (client component with loading state + `router.refresh()` on success)
+  when it does not. Stagehand v3 API used: `extract(instruction, schema)` with
+  positional args; session managed by Stagehand directly via apiKey + projectId.
+  **DB migration required** — run this SQL via InsForge MCP before using Feature 13:
+  `ALTER TABLE jobs ADD COLUMN IF NOT EXISTS application_stage text DEFAULT 'added';`
+  `npm run build` passes.
+- Feature 14 Dashboard Page full UI completed on 2026-06-18: `/dashboard` now
+  renders the real incomplete-profile banner when needed, four stat cards, a
+  manual job-post URL input, the primary accepted-jobs pipeline tracker, recent
+  activity, Pipeline by Stage, and Match Score Distribution. The accepted-jobs
+  tracker uses real accepted rows but keeps analytics/activity values as mock UI
+  until Features 15-17. Pipeline stages now match the Feature 14 labels:
+  `accepted`, `researched`, `applied`, `interviewing`, `closed`; older
+  `added`, `research`, and `prepare` values are normalized for display.
+  `acceptJobAction` now initializes `application_stage` to `accepted`. `npm run
+  lint` passes with the pre-existing `agent/extractor.ts` warning, and
+  `npm run build` passes. In-app Browser verification was attempted, but the
+  Browser plugin reported `iab` unavailable; `curl.exe` confirmed `/dashboard`
+  redirects unauthenticated users to `/login?next=%2Fdashboard` and login
+  returns HTTP 200.
+- Features 15 and 16 completed on 2026-06-18: dashboard stat cards now derive
+  real values from current-user accepted jobs: pipeline count, average match
+  rate, researched company count, and applied-or-beyond count. The accepted-jobs
+  table remains real-data driven with local company/role search, status filter,
+  match score sorting, accepted-date display, and persistent status updates
+  through `updateApplicationStage`. `jobs.accepted_at` was added in InsForge and
+  backfilled from `found_at` for existing accepted rows; `acceptJobAction` now
+  writes it when a discovered job is accepted. The manual job-post URL input is
+  live: it fetches the URL, asks `google/gemini-2.5-pro` via OpenRouter to
+  extract/score the posting against the current profile, saves it as
+  `source = 'url'`, `status = 'accepted'`, and revalidates `/dashboard`. Since
+  no job-specific CV/cover-letter persistence exists yet, the table shows a
+  conservative "Docs pending" state. `npm run lint` passes with the pre-existing
+  `agent/extractor.ts` warning; `npm run build` passes.
+- Feature 16 final dashboard simplification completed on 2026-06-18: the
+  accepted-jobs table now shows only Company, Role, Match Score, Status, and a
+  View action. Table-level dropdown filters, the inline status dropdown,
+  Research, Docs, and Date Added columns were removed from the dashboard table.
+  Status editing moved to a new `ApplicationStatusCard` on
+  `/dashboard/jobs/[id]`; fuller research/docs/date context stays on the details
+  page. `npm run lint` passes with the pre-existing `agent/extractor.ts`
+  warning; `npm run build` passes.
+- Feature 17 Recent Activity real data completed on 2026-06-18: the dashboard
+  now loads a merged activity feed from current-user `agent_runs` and `jobs`
+  data. Completed searches, accepted jobs, company research completions, and
+  application-stage changes are normalized into human-readable entries and
+  sorted newest-first. Added `jobs.application_stage_changed_at` and
+  `jobs.company_researched_at` in InsForge, with matching indexes and a tracked
+  migration file at `migrations/add_dashboard_activity_timestamps.sql`.
+  `updateApplicationStage` writes the stage-change timestamp, and company
+  research saves the research timestamp beside `company_research`. `npm run
+  lint` passes with the pre-existing `agent/extractor.ts` warning; `npm run
+  build` passes.
+- Feature 18 Analytics Charts real data completed on 2026-06-18: dashboard
+  chart data is now derived from current-user accepted jobs through
+  `getDashboardChartsData()`. Pipeline by Stage counts accepted jobs grouped by
+  `application_stage`, and Match Score Distribution buckets accepted-job scores
+  into `50-60`, `60-70`, `70-80`, `80-90`, and `90-100` ranges. Recharts
+  3.8.1 was added for chart rendering, wrapped in a focused client component
+  with tokenized colors and chart-level empty states. `context/library-docs.md`
+  and `context/code-standards.md` now include Recharts guidance. `npm run lint`
+  passes with the pre-existing `agent/extractor.ts` warning; `npm run build`
+  passes. In-app Browser verification was attempted, but the Browser plugin
+  reported `iab` unavailable in this session.

@@ -560,6 +560,42 @@ const result = JSON.parse(response.choices[0].message.content!);
 
 ---
 
+## Recharts
+
+Dashboard analytics charts use Recharts in a small Client Component boundary.
+Server Components should load and aggregate data first, then pass plain
+serializable arrays into the chart component.
+
+### Responsive Bar Charts
+
+```tsx
+"use client";
+
+import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
+
+<BarChart
+  accessibilityLayer
+  className="h-full w-full"
+  data={data}
+  responsive
+>
+  <CartesianGrid stroke="var(--color-border)" vertical={false} />
+  <XAxis dataKey="label" />
+  <YAxis allowDecimals={false} />
+  <Bar dataKey="value" fill="var(--color-accent)" />
+</BarChart>;
+```
+
+**Rules:**
+
+- Recharts imports live in Client Components only.
+- Use the `responsive` prop with a parent that has a stable height class.
+- Use CSS variable tokens for chart fills, grid strokes, and tick colors.
+- Aggregate chart data outside the chart component; chart components render only.
+- Always show a tokenized empty state when every chart value is zero.
+
+---
+
 ## PostHog
 
 **Check first:** Check AGENTS.md for an installed PostHog skill. If a PostHog MCP server is configured — use it. The skill/MCP will have the latest client and server patterns.
